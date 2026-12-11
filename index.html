@@ -853,14 +853,33 @@
                 <!-- แท็บ 3: เติมสต็อกรหัส -->
                 <div id="adminPane-stock" class="admin-pane hidden space-y-4">
                     <div class="bg-[#FDF2F4]/85 border border-[#838F58]/25 rounded-3xl p-4 sm:p-5 space-y-3">
-                        <h4 class="font-bold text-sm sm:text-base text-[#838F58]">เติมสต็อกรหัสสินค้า</h4>
+                        <h4 class="font-bold text-sm sm:text-base text-[#838F58]">เติมสต็อก / รีสต็อกรหัสสินค้า</h4>
                         <select id="adminStockProductSelect" class="w-full px-3.5 py-2.5 rounded-2xl bg-white border border-[#838F58]/35 text-sm outline-none"></select>
+
+                        <!-- เลือกรูปแบบการเติมสต็อก: รีสต็อกทับของเดิม (ไม่ค้างสต็อกเก่า) หรือ เติมต่อท้าย -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <label class="flex items-start gap-2.5 p-3 rounded-2xl bg-white border-2 border-[#838F58] cursor-pointer">
+                                <input type="radio" name="adminStockActionMode" id="stockModeReplace" value="replace" checked class="mt-1 accent-[#838F58]">
+                                <div>
+                                    <div class="text-xs font-bold text-[#838F58]">รีสต็อกอัปเดตล่าสุด (แทนที่ของเดิม)</div>
+                                    <div class="text-[11px] text-[#6A7545]">ล้างรหัสสต็อกเก่าออกทั้งหมด แล้วใช้ชุดรหัสใหม่ล่าสุดทันที</div>
+                                </div>
+                            </label>
+                            <label class="flex items-start gap-2.5 p-3 rounded-2xl bg-white/80 border border-[#838F58]/30 cursor-pointer">
+                                <input type="radio" name="adminStockActionMode" id="stockModeAppend" value="append" class="mt-1 accent-[#838F58]">
+                                <div>
+                                    <div class="text-xs font-bold text-[#838F58]">เติมสต็อกต่อท้ายของเดิม</div>
+                                    <div class="text-[11px] text-[#6A7545]">เก็บสต็อกเดิมไว้ แล้วเพิ่มชุดรหัสใหม่ต่อท้าย</div>
+                                </div>
+                            </label>
+                        </div>
+
                         <div class="text-xs text-[#6A7545] bg-white/80 p-3 rounded-2xl border border-[#838F58]/20">
                             รูปแบบการใส่ (1 บรรทัด = 1 ชิ้น): <code class="font-bold text-[#838F58]">Email|Passmail|Passacc|2FA|ลิ้ง</code><br>
                             * 2FA ใส่หรือไม่ใส่ก็ได้ • ถ้ารหัสเมลกับรหัสเฟสเหมือนกันใส่รหัสแค่ครั้งเดียวได้ค่ะ
                         </div>
                         <textarea id="adminStockCodesInput" rows="6" placeholder="example@gmail.com|pass1234|pass1234|ABCD1234EFGH|https://facebook.com/..." class="w-full px-3.5 py-2.5 rounded-2xl bg-white border border-[#838F58]/35 font-mono text-xs outline-none"></textarea>
-                        <button type="button" onclick="adminAddStockCodes()" class="w-full py-2.5 rounded-2xl bg-[#838F58] hover:bg-[#6A7545] text-[#F9D1D9] font-bold text-sm cursor-pointer transition">บันทึกสต็อกรหัสเข้าสินค้า 📦</button>
+                        <button type="button" onclick="adminAddStockCodes()" class="w-full py-2.5 rounded-2xl bg-[#838F58] hover:bg-[#6A7545] text-[#F9D1D9] font-bold text-sm cursor-pointer transition">รีสต็อก / บันทึกสต็อกล่าสุด 📦</button>
                     </div>
                 </div>
 
@@ -971,12 +990,13 @@
         // ==================== ข้อมูลเริ่มต้นของร้าน Yume shop ====================
         let categories = JSON.parse(localStorage.getItem('yume_categories') || 'null') || ['โซเชียล FB', 'โซเชียล IG', 'โซเชียล X', 'โซเชียล TT'];
         let products = JSON.parse(localStorage.getItem('yume_products') || '[]');
-        let pendingTopups = [];
-        let topupApprovalMode = 'qr_auto';
-        let usedSlipSignatures = new Set();
+        let pendingTopups = JSON.parse(localStorage.getItem('yume_pending_topups') || '[]');
+        let topupApprovalMode = localStorage.getItem('yume_topup_mode') || 'qr_auto';
+        let usedSlipSignatures = new Set(JSON.parse(localStorage.getItem('yume_used_slips') || '[]'));
         let selectedSlipPreview = '';
         let selectedSlipFileName = '';
         let reviews = JSON.parse(localStorage.getItem('yume_reviews') || '[]');
+        let storeSettings = JSON.parse(localStorage.getItem('yume_settings') || 'null');
 
         function persistShopData() {
             try {
@@ -985,15 +1005,78 @@
                 localStorage.setItem('yume_reviews', JSON.stringify(reviews));
                 localStorage.setItem('yume_sold_count', String(totalSoldCount));
                 localStorage.setItem('yume_orders', JSON.stringify(purchaseHistory));
+                localStorage.setItem('yume_pending_topups', JSON.stringify(pendingTopups));
+                localStorage.setItem('yume_topup_mode', topupApprovalMode);
+                localStorage.setItem('yume_used_slips', JSON.stringify([...usedSlipSignatures]));
+                if (storeSettings) {
+                    localStorage.setItem('yume_settings', JSON.stringify(storeSettings));
+                }
+                if (currentUser) {
+                    localStorage.setItem('yume_current_user', currentUser);
+                } else {
+                    localStorage.removeItem('yume_current_user');
+                }
             } catch (e) {}
+        }
+
+        function applyStoreSettingsToUI(settings) {
+            if (!settings) return;
+            storeSettings = { ...storeSettings, ...settings };
+            const storeName = storeSettings.storeName || 'Yume shop';
+            const bankAcc = storeSettings.bankAccount || '152-8-72811-8';
+            const bankName = storeSettings.bankName || 'น.ส. อวยพร ช้างตว๋า';
+            const qrImg = storeSettings.qrImage || 'https://i.ibb.co/201NvWYx/IMG-4521.jpg';
+            const announcement = storeSettings.announcement || '';
+            const rulesText = storeSettings.rules || '';
+            if (storeSettings.bgMusicUrl) {
+                bgMusicUrl = storeSettings.bgMusicUrl;
+            }
+
+            const navName = document.getElementById('navStoreName');
+            const bannerTitle = document.getElementById('bannerStoreTitle');
+            const heroTitle = document.getElementById('heroStoreTitle');
+            const adminHeader = document.getElementById('adminHeaderStoreName');
+            if (navName) navName.textContent = storeName;
+            if (bannerTitle) bannerTitle.textContent = storeName;
+            if (heroTitle) heroTitle.textContent = storeName;
+            if (adminHeader) adminHeader.textContent = storeName;
+
+            const accEl = document.getElementById('storeBankAccNumber');
+            const bankNameEl = document.getElementById('storeBankAccName');
+            const qrEl = document.getElementById('topupQrImage');
+            const annEl = document.getElementById('announcementText');
+            const rulesEl = document.getElementById('storeRulesContent');
+
+            if (accEl) accEl.textContent = bankAcc;
+            if (bankNameEl) bankNameEl.textContent = `ชื่อบัญชี: ${bankName}`;
+            if (qrEl) qrEl.src = qrImg;
+            if (annEl && announcement) annEl.textContent = announcement;
+            if (rulesEl && rulesText) rulesEl.textContent = rulesText;
+
+            const nameInput = document.getElementById('adminStoreNameInput');
+            const accInput = document.getElementById('adminBankAccountInput');
+            const bankInput = document.getElementById('adminBankNameInput');
+            const qrInput = document.getElementById('adminQrImageInput');
+            const annInput = document.getElementById('adminAnnouncementInput');
+            const rulesInput = document.getElementById('adminRulesInput');
+            const musicInput = document.getElementById('adminBgMusicUrlInput');
+            if (nameInput) nameInput.value = storeName;
+            if (accInput) accInput.value = bankAcc;
+            if (bankInput) bankInput.value = bankName;
+            if (qrInput) qrInput.value = qrImg;
+            if (annInput && announcement) annInput.value = announcement;
+            if (rulesInput && rulesText) rulesInput.value = rulesText;
+            if (musicInput && bgMusicUrl && !bgMusicUrl.startsWith('data:')) musicInput.value = bgMusicUrl;
         }
 
         // สถานะผู้ใช้ & ระบบ
         let registeredMembers = JSON.parse(localStorage.getItem('yume_members') || '[]');
         let registeredMembersCount = registeredMembers.length;
         let totalSoldCount = Number(localStorage.getItem('yume_sold_count') || 0);
-        let currentUser = null;
-        let userBalance = 0;
+        let savedUser = localStorage.getItem('yume_current_user') || null;
+        let foundSavedMember = savedUser ? registeredMembers.find(m => m.username === savedUser) : null;
+        let currentUser = foundSavedMember ? foundSavedMember.username : null;
+        let userBalance = foundSavedMember ? Number(foundSavedMember.balance || 0) : 0;
         let purchaseHistory = JSON.parse(localStorage.getItem('yume_orders') || '[]');
         let currentCategory = 'all';
         let selectedProductForBuy = null;
@@ -1161,6 +1244,7 @@
                 const res = await fetch(`${appsScriptWebAppUrl}?action=getAll`);
                 const data = await res.json();
                 if (data.status === 'success') {
+                    if (data.settings) applyStoreSettingsToUI(data.settings);
                     if (Array.isArray(data.categories) && data.categories.length) categories = data.categories;
                     if (Array.isArray(data.products)) products = data.products;
                     if (Array.isArray(data.reviews)) reviews = data.reviews;
@@ -1372,6 +1456,7 @@
                 currentUser = username;
                 userBalance = 0;
                 e.target.reset();
+                persistShopData();
                 updateUserUI();
                 updateStats();
                 closeModal('authModal');
@@ -1391,6 +1476,7 @@
                 currentUser = member.username;
                 userBalance = Number(member.balance || 0);
                 e.target.reset();
+                persistShopData();
                 updateUserUI();
                 closeModal('authModal');
                 showToast(`เข้าสู่ระบบสำเร็จ! ยินดีต้อนรับคุณ ${currentUser} 🍓🍵`);
@@ -1400,6 +1486,7 @@
         function logoutUser() {
             currentUser = null;
             userBalance = 0;
+            persistShopData();
             updateUserUI();
             showToast('ออกจากระบบเรียบร้อยแล้ว 👋');
         }
@@ -1518,6 +1605,7 @@
                     member.balance = userBalance;
                     localStorage.setItem('yume_members', JSON.stringify(registeredMembers));
                 }
+                persistShopData();
                 updateUserUI();
                 renderAdminDashboard();
                 showToast(`✅ ตรวจสอบ QR Code สำเร็จ! เติมเครดิต +${amount.toFixed(2)} ฿ เข้าบัญชีแล้ว 🎉`);
@@ -1532,6 +1620,7 @@
                     status: 'pending'
                 };
                 pendingTopups.unshift(req);
+                persistShopData();
                 renderAdminDashboard();
                 showToast('ส่งหลักฐานการโอนเงินเรียบร้อย! กรุณารอแอดมินอนุมัติยอดเครดิตสักครู่นะคะ 🍓');
             }
@@ -1707,11 +1796,13 @@
                 return;
             }
 
-            // ตัดสต็อกออโต้ 1 ชิ้นทันที
-            const rawCode = prod.stockCodes.shift();
-            const remainingStock = prod.stockCodes.length;
+            // ตัดสต็อกออโต้ 1 ชิ้นทันที (ค้นหาจาก products ล่าสุดโดยตรง)
+            const prodIndex = products.findIndex(p => String(p.id) === String(prod.id));
+            const targetProd = prodIndex !== -1 ? products[prodIndex] : prod;
+            const rawCode = targetProd.stockCodes.shift();
+            const remainingStock = targetProd.stockCodes.length;
             const formattedCode = formatStockEntry(rawCode);
-            userBalance -= Number(prod.price);
+            userBalance -= Number(targetProd.price);
             totalSoldCount += 1;
 
             const member = registeredMembers.find(m => m.username === currentUser);
@@ -1723,8 +1814,8 @@
             const orderRecord = {
                 id: 'ORD-' + Date.now(),
                 username: currentUser,
-                productName: prod.name,
-                price: Number(prod.price),
+                productName: targetProd.name,
+                price: Number(targetProd.price),
                 code: formattedCode,
                 date: new Date().toLocaleString('th-TH')
             };
@@ -1737,12 +1828,14 @@
                     body: JSON.stringify({
                         action: 'addOrder',
                         order: orderRecord,
-                        productId: prod.id,
-                        remainingStockCodes: prod.stockCodes
+                        productId: targetProd.id,
+                        productName: targetProd.name,
+                        remainingStockCodes: targetProd.stockCodes
                     })
                 }).catch(() => {});
             }
 
+            selectedProductForBuy = null;
             updateUserUI();
             renderCategoryBar();
             renderProducts();
@@ -1864,6 +1957,7 @@
 
         function setAdminTopupApprovalMode(mode) {
             topupApprovalMode = mode;
+            persistShopData();
             updateTopupModeUI();
             showToast(mode === 'qr_auto'
                 ? 'เปลี่ยนเป็น: เติมเงินอนุมัติเช็ก QR Code ป้องกันสลิปซ้ำ ⚡'
@@ -1926,6 +2020,7 @@
             }
 
             pendingTopups.splice(idx, 1);
+            persistShopData();
             updateUserUI();
             renderAdminDashboard();
             showToast(`อนุมัติยอดเครดิต +${req.amount} ฿ ให้คุณ ${req.username} เรียบร้อยแล้ว ✅`);
@@ -1933,6 +2028,7 @@
 
         function rejectTopupRequest(topupId) {
             pendingTopups = pendingTopups.filter(t => t.id !== topupId);
+            persistShopData();
             renderAdminDashboard();
             showToast('ปฏิเสธรายการแจ้งโอนแล้ว ❌');
         }
@@ -2003,6 +2099,7 @@
         function adminAddStockCodes() {
             const prodId = document.getElementById('adminStockProductSelect')?.value;
             const rawText = document.getElementById('adminStockCodesInput')?.value || '';
+            const mode = document.querySelector('input[name="adminStockActionMode"]:checked')?.value || 'replace';
             const prod = products.find(p => p.id === prodId);
             if (!prod) {
                 showToast('กรุณาเพิ่มสินค้าก่อนเติมสต็อกนะคะ');
@@ -2013,14 +2110,34 @@
                 showToast('กรุณากรอกข้อมูลรหัสสินค้าอย่างน้อย 1 บรรทัดค่ะ');
                 return;
             }
-            if (!Array.isArray(prod.stockCodes)) prod.stockCodes = [];
-            prod.stockCodes.push(...lines);
+
+            if (mode === 'replace') {
+                // แทนที่สต็อกเดิมทั้งหมดด้วยรหัสชุดใหม่ล่าสุด ไม่ให้ค้างสต็อกเก่า
+                prod.stockCodes = [...lines];
+            } else {
+                if (!Array.isArray(prod.stockCodes)) prod.stockCodes = [];
+                prod.stockCodes.push(...lines);
+            }
+
             document.getElementById('adminStockCodesInput').value = '';
             persistShopData();
             renderCategoryBar();
             renderProducts();
             renderAdminDashboard();
-            showToast(`เติมสต็อก "${prod.name}" เพิ่มจำนวน ${lines.length} ชิ้นเรียบร้อย! 📦`);
+
+            if (appsScriptWebAppUrl) {
+                fetch(appsScriptWebAppUrl, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        action: 'syncAll',
+                        products
+                    })
+                }).catch(() => {});
+            }
+
+            showToast(mode === 'replace'
+                ? `รีสต็อก "${prod.name}" เป็นชุดล่าสุด ${lines.length} ชิ้นเรียบร้อย (ล้างสต็อกเก่าแล้ว) 📦✨`
+                : `เติมสต็อก "${prod.name}" เพิ่มจำนวน ${lines.length} ชิ้นเรียบร้อย! 📦`);
         }
 
         function saveStoreSettings() {
@@ -2045,26 +2162,17 @@
                 }
             }
 
-            const navName = document.getElementById('navStoreName');
-            const bannerTitle = document.getElementById('bannerStoreTitle');
-            const heroTitle = document.getElementById('heroStoreTitle');
-            const adminHeader = document.getElementById('adminHeaderStoreName');
-            if (navName) navName.textContent = storeName;
-            if (bannerTitle) bannerTitle.textContent = storeName;
-            if (heroTitle) heroTitle.textContent = storeName;
-            if (adminHeader) adminHeader.textContent = storeName;
-
-            const accEl = document.getElementById('storeBankAccNumber');
-            const bankNameEl = document.getElementById('storeBankAccName');
-            const qrEl = document.getElementById('topupQrImage');
-            const annEl = document.getElementById('announcementText');
-            const rulesEl = document.getElementById('storeRulesContent');
-
-            if (accEl) accEl.textContent = bankAcc;
-            if (bankNameEl) bankNameEl.textContent = `ชื่อบัญชี: ${bankName}`;
-            if (qrEl) qrEl.src = qrImg;
-            if (annEl && announcement) annEl.textContent = announcement;
-            if (rulesEl) rulesEl.textContent = rulesText;
+            storeSettings = {
+                storeName,
+                bankAccount: bankAcc,
+                bankName,
+                qrImage: qrImg,
+                announcement,
+                bgMusicUrl,
+                rules: rulesText
+            };
+            applyStoreSettingsToUI(storeSettings);
+            persistShopData();
 
             showToast('บันทึกการตั้งค่าร้านค้าเรียบร้อยแล้ว ✨');
         }
@@ -2187,6 +2295,10 @@
 
         // ==================== เริ่มต้นทำงานเมื่อโหลดหน้าเว็บ ====================
         window.addEventListener('DOMContentLoaded', () => {
+            if (storeSettings) {
+                applyStoreSettingsToUI(storeSettings);
+            }
+
             const musicInput = document.getElementById('adminBgMusicUrlInput');
             if (musicInput && bgMusicUrl && !bgMusicUrl.startsWith('data:')) {
                 musicInput.value = bgMusicUrl;

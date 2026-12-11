@@ -965,26 +965,36 @@
     </div>
 
     <script>
-        // ==================== ข้อมูลเริ่มต้นของร้าน Yume shop ====================
-        // 🔗 วางลิงก์ Web App URL จาก Google Apps Script ที่นี่เพื่อเชื่อมต่อกับ Google Sheets
+        // ==================== ตั้งค่าการเชื่อมต่อ Google Apps Script ====================
         const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyAOnDOzGn_vXHEBueRkZgC1d91lZEPd7vaVOOkSICa68pYSfoXZ86Hr9O5Qig62hxnVQ/exec';
 
-        let categories = ['โซเชียล FB', 'โซเชียล IG', 'โซเชียล X', 'โซเชียล TT'];
-        let products = [];
+        // ==================== ข้อมูลเริ่มต้นของร้าน Yume shop ====================
+        let categories = JSON.parse(localStorage.getItem('yume_categories') || 'null') || ['โซเชียล FB', 'โซเชียล IG', 'โซเชียล X', 'โซเชียล TT'];
+        let products = JSON.parse(localStorage.getItem('yume_products') || '[]');
         let pendingTopups = [];
         let topupApprovalMode = 'qr_auto';
         let usedSlipSignatures = new Set();
         let selectedSlipPreview = '';
         let selectedSlipFileName = '';
-        let reviews = [];
+        let reviews = JSON.parse(localStorage.getItem('yume_reviews') || '[]');
+
+        function persistShopData() {
+            try {
+                localStorage.setItem('yume_categories', JSON.stringify(categories));
+                localStorage.setItem('yume_products', JSON.stringify(products));
+                localStorage.setItem('yume_reviews', JSON.stringify(reviews));
+                localStorage.setItem('yume_sold_count', String(totalSoldCount));
+                localStorage.setItem('yume_orders', JSON.stringify(purchaseHistory));
+            } catch (e) {}
+        }
 
         // สถานะผู้ใช้ & ระบบ
         let registeredMembers = JSON.parse(localStorage.getItem('yume_members') || '[]');
         let registeredMembersCount = registeredMembers.length;
-        let totalSoldCount = 0;
+        let totalSoldCount = Number(localStorage.getItem('yume_sold_count') || 0);
         let currentUser = null;
         let userBalance = 0;
-        let purchaseHistory = [];
+        let purchaseHistory = JSON.parse(localStorage.getItem('yume_orders') || '[]');
         let currentCategory = 'all';
         let selectedProductForBuy = null;
         let cuteSoundEnabled = true;
@@ -1154,6 +1164,7 @@
                     if (Array.isArray(data.categories) && data.categories.length) categories = data.categories;
                     if (Array.isArray(data.products)) products = data.products;
                     if (Array.isArray(data.reviews)) reviews = data.reviews;
+                    persistShopData();
                     if (data.sheetUrl) {
                         connectedSheetUrl = data.sheetUrl;
                         localStorage.setItem('yume_connected_sheet_url', connectedSheetUrl);
@@ -1600,8 +1611,8 @@
                             <span class="absolute top-2.5 left-2.5 bg-[#838F58]/95 text-[#F9D1D9] border border-[#F9D1D9] px-3 py-1 rounded-full text-[11px] font-bold shadow-xs">
                                 ${prod.category}
                             </span>
-                            <span class="absolute top-2.5 right-2.5 bg-[#FFF9FA]/95 text-[#838F58] border border-[#838F58]/40 px-3 py-1 rounded-full text-[11px] font-bold shadow-xs">
-                                คงเหลือ ${stockCount} ชิ้น
+                            <span class="absolute top-2.5 right-2.5 ${stockCount > 0 ? 'bg-[#FFF9FA]/95 text-[#838F58] border-[#838F58]/40' : 'bg-rose-500 text-white border-white'} border px-3 py-1 rounded-full text-[11px] font-bold shadow-xs">
+                                ${stockCount > 0 ? `คงเหลือ ${stockCount} ชิ้น` : 'สินค้าหมด (0 ชิ้น)'}
                             </span>
                         </div>
 
@@ -1616,8 +1627,8 @@
                                     <div class="text-[11px] text-[#6A7545]">ราคา</div>
                                     <div class="text-lg font-bold text-[#838F58]">${Number(prod.price)} ฿</div>
                                 </div>
-                                <button type="button" onclick="openBuyModal('${prod.id}')" ${stockCount === 0 ? 'disabled' : ''} class="px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer ${stockCount > 0 ? 'btn-cute bg-[#838F58] text-[#F9D1D9]' : 'bg-slate-200 text-slate-400 cursor-not-allowed'}">
-                                    <i data-lucide="shopping-bag" class="w-4 h-4"></i>
+                                <button type="button" onclick="openBuyModal('${prod.id}')" ${stockCount === 0 ? 'disabled' : ''} class="px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold flex items-center gap-1.5 transition ${stockCount > 0 ? 'btn-cute bg-[#838F58] text-[#F9D1D9] cursor-pointer' : 'bg-slate-200 text-slate-500 cursor-not-allowed'}">
+                                    <i data-lucide="${stockCount > 0 ? 'shopping-bag' : 'package-x'}" class="w-4 h-4"></i>
                                     <span>${stockCount > 0 ? 'สั่งซื้อเลย' : 'สินค้าหมด'}</span>
                                 </button>
                             </div>
@@ -1658,6 +1669,12 @@
         function openBuyModal(productId) {
             const prod = products.find(p => p.id === productId);
             if (!prod) return;
+            const stockCount = Array.isArray(prod.stockCodes) ? prod.stockCodes.length : 0;
+            if (stockCount <= 0) {
+                showToast('ขออภัย สินค้านี้หมดสต็อกแล้วค่ะ 🥺');
+                renderProducts();
+                return;
+            }
             if (!currentUser) {
                 showToast('กรุณาเข้าสู่ระบบก่อนสั่งซื้อสินค้านะคะ 🍓');
                 openAuthModal('login');
@@ -1677,8 +1694,9 @@
             const prod = selectedProductForBuy;
             const stockCount = Array.isArray(prod.stockCodes) ? prod.stockCodes.length : 0;
 
-            if (stockCount === 0) {
+            if (stockCount <= 0) {
                 showToast('ขออภัย สินค้านี้หมดสต็อกแล้วค่ะ 🥺');
+                renderProducts();
                 closeModal('buyModal');
                 return;
             }
@@ -1689,7 +1707,9 @@
                 return;
             }
 
+            // ตัดสต็อกออโต้ 1 ชิ้นทันที
             const rawCode = prod.stockCodes.shift();
+            const remainingStock = prod.stockCodes.length;
             const formattedCode = formatStockEntry(rawCode);
             userBalance -= Number(prod.price);
             totalSoldCount += 1;
@@ -1709,11 +1729,17 @@
                 date: new Date().toLocaleString('th-TH')
             };
             purchaseHistory.unshift(orderRecord);
+            persistShopData();
 
             if (appsScriptWebAppUrl) {
                 fetch(appsScriptWebAppUrl, {
                     method: 'POST',
-                    body: JSON.stringify({ action: 'addOrder', order: orderRecord })
+                    body: JSON.stringify({
+                        action: 'addOrder',
+                        order: orderRecord,
+                        productId: prod.id,
+                        remainingStockCodes: prod.stockCodes
+                    })
                 }).catch(() => {});
             }
 
@@ -1725,7 +1751,9 @@
             document.getElementById('deliveredAccountData').textContent = formattedCode;
             document.getElementById('buyConfirmView').classList.add('hidden');
             document.getElementById('buySuccessView').classList.remove('hidden');
-            showToast('สั่งซื้อสำเร็จ! รับข้อมูลบัญชีด้านล่างได้เลย 🎉');
+            showToast(remainingStock === 0
+                ? 'สั่งซื้อสำเร็จ! สต็อกชิ้นสุดท้ายถูกตัดออกแล้ว (สินค้าหมด) 🎉'
+                : `สั่งซื้อสำเร็จ! ตัดสต็อกอัตโนมัติแล้ว (คงเหลือ ${remainingStock} ชิ้น) 🎉`);
         }
 
         function copyDeliveredData() {
@@ -1919,6 +1947,7 @@
             }
             categories.push(val);
             input.value = '';
+            persistShopData();
             renderCategoryBar();
             renderAdminDashboard();
             showToast(`เพิ่มหมวดหมู่ "${val}" เรียบร้อยแล้ว ✨`);
@@ -1927,6 +1956,7 @@
         function adminDeleteCategory(cat) {
             categories = categories.filter(c => c !== cat);
             if (currentCategory === cat) currentCategory = 'all';
+            persistShopData();
             renderCategoryBar();
             renderProducts();
             renderAdminDashboard();
@@ -1954,6 +1984,7 @@
             });
 
             e.target.reset();
+            persistShopData();
             renderCategoryBar();
             renderProducts();
             renderAdminDashboard();
@@ -1962,6 +1993,7 @@
 
         function adminDeleteProduct(prodId) {
             products = products.filter(p => p.id !== prodId);
+            persistShopData();
             renderCategoryBar();
             renderProducts();
             renderAdminDashboard();
@@ -1984,6 +2016,7 @@
             if (!Array.isArray(prod.stockCodes)) prod.stockCodes = [];
             prod.stockCodes.push(...lines);
             document.getElementById('adminStockCodesInput').value = '';
+            persistShopData();
             renderCategoryBar();
             renderProducts();
             renderAdminDashboard();
